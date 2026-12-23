@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.0 (2026-12-23): Tokens and API cost for each agent
+
+- A bar at the bottom shows the tokens each agent used and what they would cost at API prices
+- A tick marks the agents open in Herdr
+- Click the total to switch between today and the last 30 days; hover an agent for the cost per model
+- Totals are kept even after the agents delete their old logs
+
 ## v1.1.0 (2026-12-23): English by default
 
 - The panel is in English unless you choose Indonesian with --lang id.

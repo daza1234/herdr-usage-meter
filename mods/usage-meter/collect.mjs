@@ -2,13 +2,15 @@
 // Data collector for the "usage-meter" Herdr mod. Writes to ~/.usage-meter/.
 //   node collect.mjs claude [--then "<command>"]   statusLine of Claude Code -> claude.json
 //   node collect.mjs agy    [--then "<command>"]   statusLine of Antigravity -> agy.json
-//   node collect.mjs monitor                        CPU, memory -> sys.json; Codex logs -> codex.json
+//   node collect.mjs monitor                        CPU, memory -> sys.json; Codex logs -> codex.json;
+//                                                   starts tokens.mjs every minute -> tokens.json
 // Reads usage numbers only: no credentials, no network. Parts are based on Usage Glance
 // (MIT, see THIRD-PARTY-NOTICES in the repository).
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const DIR = process.env.USAGE_METER_DIR || path.join(os.homedir(), ".usage-meter");
 const [mode, ...rest] = process.argv.slice(2);
@@ -138,7 +140,7 @@ function monitor() {
   let prev = cpu();
   const end = Date.now() + (Number(process.env.USAGE_METER_RUN_MS) || 9 * 60 * 1000);
   const timer = setInterval(() => {
-    if (Date.now() >= end || other()) { clearInterval(timer); clearInterval(slow); return; }
+    if (Date.now() >= end || other()) { clearInterval(timer); clearInterval(slow); clearInterval(count); return; }
     const cur = cpu(), d = cur.all - prev.all;
     const pct = d > 0 ? (1 - (cur.idle - prev.idle) / d) * 100 : 0;
     prev = cur;
@@ -146,6 +148,16 @@ function monitor() {
   }, 3000);
   const slow = setInterval(codex, 30000);
   codex();
+  // In its own process: the first count takes a while and must not hold up CPU and memory.
+  let counting = false;
+  const tokens = () => {
+    if (counting) return;
+    counting = true;
+    spawn(process.execPath, [fileURLToPath(new URL("./tokens.mjs", import.meta.url))], { stdio: "ignore", windowsHide: true })
+      .on("error", () => { counting = false; }).on("exit", () => { counting = false; });
+  };
+  const count = setInterval(tokens, 60000);
+  tokens();
 }
 
 if (mode === "monitor") monitor();

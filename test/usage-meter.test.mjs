@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import zlib from "node:zlib";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -13,7 +14,7 @@ const json = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 function sandbox(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "usage-meter-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const env = { ...process.env, HOME: dir, USERPROFILE: dir, CODEX_HOME: path.join(dir, ".codex"),
+  const env = { ...process.env, HOME: dir, USERPROFILE: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: path.join(dir, ".codex"),
     HERDR_APP_HOME: path.join(dir, "herdr"), USAGE_METER_DIR: path.join(dir, "data"), USAGE_METER_RUN_MS: "3500" };
   const node = (args, input = "") => spawnSync(process.execPath, args, { env, input, encoding: "utf8" });
   return { dir, node, data: (n) => json(path.join(dir, "data", `${n}.json`)) };
@@ -59,7 +60,8 @@ test("the installer adds one block, keeps the source layout and the old status l
   const layouts = path.join(s.dir, "herdr/layouts");
   fs.mkdirSync(layouts, { recursive: true });
   fs.mkdirSync(path.join(s.dir, ".claude"));
-  const main = { id: "root", type: "row", children: [{ id: "sidebar", type: "column", children: [{ id: "agents" }, { id: "sidebar-footer" }] }] };
+  const main = { id: "root", type: "row", children: [{ id: "sidebar", type: "column", children: [{ id: "agents" }, { id: "sidebar-footer", size: { px: 32 } }] },
+    { id: "work", type: "column", children: [{ id: "tabs" }, { id: "work-bottom", type: "row", size: { px: 8 } }] }] };
   fs.writeFileSync(path.join(layouts, "main.json"), JSON.stringify(main));
   const settings = path.join(s.dir, ".claude/settings.json");
   fs.writeFileSync(settings, JSON.stringify({ model: "x", statusLine: { type: "command", command: "mine.sh" } }));
@@ -67,9 +69,97 @@ test("the installer adds one block, keeps the source layout and the old status l
   const side = json(path.join(layouts, "usage-meter.json")).children[0].children;
   assert.deepEqual(side.map((c) => c.id), ["agents", "usage-meter", "sidebar-footer"]);
   assert.deepEqual(side[1].content, { mod: "usage-meter", props: { lang: "id" } });
+  const bar = json(path.join(layouts, "usage-meter.json")).children[1].children;
+  assert.deepEqual(bar.map((c) => c.id), ["tabs", "usage-bar"]);
+  assert.deepEqual([bar[1].size, bar[1].content.props], [{ px: 32 }, { part: "bar", lang: "id" }]);
   assert.deepEqual(json(path.join(layouts, "main.json")), main);
   const after = json(settings);
   assert.equal(after.model, "x");
   assert.match(after.statusLine.command, /collect\.mjs" claude --then "mine\.sh"$/);
   assert.equal(s.node([path.join(root, "install.mjs"), "--layout", "main"]).status, 1);
+});
+
+const tokens = path.join(root, "mods/usage-meter/tokens.mjs");
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
+const put = (s, name, lines) => {
+  const f = path.join(s.dir, name);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.appendFileSync(f, lines.map((l) => (typeof l === "string" ? l : JSON.stringify(l) + "\n")).join(""));
+  return f;
+};
+
+test("Claude tokens: each reply counts once, copies and partial lines included", (t) => {
+  const s = sandbox(t);
+  const reply = (id, output, model = "claude-opus-5-6") => ({ type: "assistant", timestamp: new Date().toISOString(), requestId: `r${id}`,
+    message: { id, model, usage: { input_tokens: 1000, cache_creation_input_tokens: 3000, cache_creation: { ephemeral_1h_input_tokens: 2000 }, cache_read_input_tokens: 10000, output_tokens: output } } });
+  const second = JSON.stringify(reply("b", 100, "some-new-model"));
+  const f = put(s, ".claude/projects/p/one.jsonl", [reply("a", 10), reply("a", 500), second.slice(0, 80)]);
+  put(s, ".claude/projects/p/copy.jsonl", [reply("a", 500), reply("s", 9, "<synthetic>")]);
+  s.node([tokens]);
+  let u = s.data("tokens").agents.claude.today;
+  assert.deepEqual([u.input, u.cached, u.output, u.unpriced], [4000, 10000, 500, 0]);
+  near(u.cost, (1000 * 4 + 1000 * 5 + 2000 * 8 + 10000 * 0.2 + 500 * 20) / 1e6);
+  fs.appendFileSync(f, second.slice(80) + "\n");
+  for (let i = 0; i < 2; i++) s.node([tokens]);
+  u = s.data("tokens").agents.claude.today;
+  assert.deepEqual([u.output, u.unpriced], [600, 14100]);
+  fs.rmSync(f); // totals outlive the logs
+  s.node([tokens]);
+  assert.equal(s.data("tokens").agents.claude.all.output, 600);
+});
+
+test("Claude tokens: numbers logged only under iterations are used", (t) => {
+  const s = sandbox(t);
+  const zero = { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0, cache_creation: { ephemeral_1h_input_tokens: 599 } };
+  put(s, ".claude/projects/p/a.jsonl", [{ type: "assistant", timestamp: new Date().toISOString(), requestId: "r", message: { id: "m", model: "claude-sonnet-5-5",
+    usage: { ...zero, iterations: [{ type: "message", input_tokens: 2, output_tokens: 1153, cache_read_input_tokens: 230562, cache_creation_input_tokens: 599, cache_creation: { ephemeral_1h_input_tokens: 599 } }] } } }]);
+  s.node([tokens]);
+  const u = s.data("tokens").agents.claude.today;
+  assert.deepEqual([u.input, u.cached, u.output], [601, 230562, 1153]);
+});
+
+test("Codex tokens: compressed logs, forks and the long-context price", (t) => {
+  const s = sandbox(t);
+  const turn = { type: "turn_context", payload: { model: "gpt-6.2-sol" } };
+  const event = (total, input, cached, output, ms = 0) => ({ timestamp: new Date(Date.now() - ms).toISOString(), payload: { type: "token_count", info: {
+    total_token_usage: { input_tokens: total, output_tokens: output, total_tokens: total + output },
+    last_token_usage: { input_tokens: input, cached_input_tokens: cached, output_tokens: output } } } });
+  const f = put(s, ".codex/sessions/2026/01/02/rollout-a.jsonl", [turn, event(1000, 1000, 400, 50, 5), event(1000, 1000, 400, 50)]);
+  put(s, ".codex/sessions/2026/01/02/rollout-fork.jsonl", [turn, event(1000, 1000, 400, 50), event(301000, 300000, 0, 10)]);
+  s.node([tokens]);
+  const check = () => {
+    const u = s.data("tokens").agents.codex.all;
+    assert.deepEqual([u.input, u.cached, u.output], [300600, 400, 60]);
+    near(u.cost, (600 * 2 + 400 * 0.1 + 50 * 10 + 300000 * 4 + 10 * 15) / 1e6);
+  };
+  check();
+  if (!zlib.zstdCompressSync) return;
+  fs.writeFileSync(`${f}.zst`, zlib.zstdCompressSync(fs.readFileSync(f)));
+  fs.rmSync(f);
+  s.node([tokens]);
+  check();
+  fs.rmSync(path.join(s.dir, "data"), { recursive: true }); // and from the compressed log alone
+  s.node([tokens]);
+  check();
+});
+
+test("Antigravity tokens come from its conversation databases", async (t) => {
+  let sqlite;
+  try { sqlite = await import("node:sqlite"); } catch { return t.skip("needs node:sqlite"); }
+  const s = sandbox(t);
+  const varint = (n) => { const o = []; while (n > 127) { o.push((n % 128) | 128); n = Math.floor(n / 128); } return Buffer.from([...o, n]); };
+  const pb = (...fields) => Buffer.concat(fields.flatMap(([k, v]) => (typeof v === "number" ? [varint(k * 8), varint(v)]
+    : [varint(k * 8 + 2), varint(Buffer.from(v).length), Buffer.from(v)])));
+  const usage = pb([2, 1000], [3, 200], [5, 5000], [7, "reply-1"]);
+  const f = path.join(s.dir, ".gemini/antigravity-cli/conversations/c.db");
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const db = new sqlite.DatabaseSync(f);
+  db.exec("CREATE TABLE steps (idx integer, metadata blob); CREATE TABLE gen_metadata (idx integer, data blob)");
+  db.prepare("INSERT INTO steps VALUES (0, ?)").run(pb([1, pb([1, Math.floor(Date.now() / 1000)])], [9, usage]));
+  db.prepare("INSERT INTO gen_metadata VALUES (0, ?)").run(pb([1, pb([4, usage], [19, "gemini-flash-worker-agy"], [21, "Gemini Neon (High)"])]));
+  db.close();
+  for (let i = 0; i < 2; i++) s.node([tokens]);
+  const u = s.data("tokens").agents.agy.today;
+  assert.deepEqual([u.input, u.cached, u.output, Object.keys(u.models)], [1000, 5000, 200, ["gemini-4-neon"]]);
+  near(u.cost, (1000 * 3 + 5000 * 0.15 + 200 * 15) / 1e6);
 });

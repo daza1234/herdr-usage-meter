@@ -44,7 +44,16 @@ if (!find(layout, "usage-meter")) {
     id: "usage-meter", type: "block", size: { px: 200 }, border: { width: 1, color: "border" }, content: { mod: "usage-meter" },
   });
 }
-if (opt.lang) find(layout, "usage-meter").content.props = { lang: opt.lang };
+// The bar takes the place of the empty strip under the terminals, level with the sidebar footer.
+if (!find(layout, "usage-bar")) {
+  const work = find(layout, "work"), strip = work?.children?.findIndex((c) => c.id === "work-bottom" && !c.children?.length && !c.content) ?? -1;
+  if (strip < 0) console.log("No free strip at the bottom of this layout: tokens and cost stay in the sidebar panel.");
+  else work.children[strip] = { id: "usage-bar", type: "block", size: { px: find(layout, "sidebar-footer")?.size?.px ?? 32 }, content: { mod: "usage-meter", props: { part: "bar" } } };
+}
+if (opt.lang) for (const id of ["usage-meter", "usage-bar"]) {
+  const block = find(layout, id);
+  if (block) block.content.props = { ...block.content.props, lang: opt.lang };
+}
 
 const dest = path.join(app, "mods", "usage-meter");
 fs.mkdirSync(dest, { recursive: true });
