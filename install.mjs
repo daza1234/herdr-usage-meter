@@ -14,7 +14,7 @@ if (opt.help) {
   console.log(`node install.mjs [options]
   --layout <name>  layout that shows the meter (default: usage-meter)
   --from <name>    layout to copy when that one doesn't exist yet (default: main)
-  --lang en|id     panel language (default: the system's)
+  --lang en|id     panel language (default: en)
   --claude         connect Claude Code's status line
   --agy            connect Antigravity CLI's status line`);
   process.exit(0);

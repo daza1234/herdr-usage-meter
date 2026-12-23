@@ -1,6 +1,6 @@
 // Usage Meter: Claude, Codex and Antigravity usage limits plus CPU and memory, in the sidebar.
 // Reads ~/.usage-meter/, which collect.mjs writes. Click an agent's name to fold it.
-// Language: the layout block's props.lang ("en" or "id"), else the system's.
+// Language: the layout block's props.lang ("en", the default, or "id").
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { home, appHome, readTextFile, run, theme, checking, exec, settings, props } from "herdr";
@@ -28,7 +28,6 @@ const STRINGS = {
 function pickLang() {
   let tag;
   try { tag = props()?.lang; } catch { }
-  try { tag ??= Intl.DateTimeFormat().resolvedOptions().locale; } catch { }
   return STRINGS[String(tag ?? "").slice(0, 2).toLowerCase()] ?? STRINGS.en;
 }
 

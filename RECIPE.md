@@ -22,7 +22,7 @@ A sidebar block that shows how much of the Claude Code, Codex and Antigravity li
 
 ## Built from
 
-- A block with id `usage-meter` above `sidebar-footer` in a copy of the `main` layout. `props.lang` is `en` or `id`.
+- A block with id `usage-meter` above `sidebar-footer` in a copy of the `main` layout. `props.lang` is `en` (the default) or `id`.
 - `mods/usage-meter/main.js`: the view. Uses `readTextFile`, `exec`, `theme`, `settings`, `props` and the `layout.resize` command.
 - `mods/usage-meter/collect.mjs`: run by Node. `claude` and `agy` are status line commands; `monitor` samples CPU and memory and reads Codex's session logs. All write JSON to `~/.usage-meter/`.
 - Icons come from Herdr's own `icons/` folder.

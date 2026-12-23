@@ -10,7 +10,7 @@ See how much of your coding agents' limits is left without leaving [Herdr](https
 - **CPU and memory**, updated every 3 seconds.
 - **Color by level:** green, yellow from 70%, red from 90%. Data older than two hours is dimmed.
 - **Foldable:** click an agent's name to fold it to one line. A narrow sidebar shows icons and numbers.
-- **English and Indonesian**, chosen from the system language or set by hand.
+- **In English**, with Indonesian as an option.
 - **Local only:** no network requests and no access to credentials.
 
 ## Requirements
@@ -39,7 +39,7 @@ Herdr replaces its own layouts on every start, so the installer copies `main` to
 | `--agy` | Connects Antigravity CLI's status line |
 | `--layout <name>` | Adds the block to this layout, created if missing. Default: `usage-meter` |
 | `--from <name>` | Layout to copy when creating one. Default: `main` |
-| `--lang en` or `--lang id` | Sets the panel language |
+| `--lang en` or `--lang id` | Sets the panel language. Default: `en` |
 
 Codex needs no option: its limits are read from its session logs.
 
