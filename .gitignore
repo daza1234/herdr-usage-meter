@@ -1,0 +1,6 @@
+node_modules/
+*.log
+.DS_Store
+# Written by the Herdr app next to a mod
+gpui-kit.d.ts
+jsconfig.json

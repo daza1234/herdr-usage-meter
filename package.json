@@ -1,0 +1,11 @@
+{
+  "name": "herdr-usage-meter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Herdr mod: Claude Code, Codex and Antigravity usage limits plus CPU and memory in the sidebar",
+  "type": "module",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/daza1234/herdr-usage-meter.git" },
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" }
+}
