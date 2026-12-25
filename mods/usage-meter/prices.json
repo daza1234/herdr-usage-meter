@@ -1,7 +1,7 @@
 {
   "about": "USD per million tokens at standard API rates: [input, cache write, 1-hour cache write, cache read, output]. 'long' applies to a whole request with more than 'over' prompt tokens. 'from' replaces the rates on and after a date.",
   "checked": "2026-12-23",
-  "sources": ["https://platform.claude.com/docs/en/about-claude/pricing", "https://developers.openai.com/api/docs/pricing", "https://ai.google.dev/gemini-api/docs/pricing"],
+  "sources": ["https://platform.claude.com/docs/en/about-claude/pricing", "https://developers.openai.com/api/docs/pricing", "https://ai.google.dev/gemini-api/docs/pricing", "https://docs.x.ai/developers/pricing"],
   "models": {
     "claude-fable-5-2": { "rates": [8, 10, 16, 0.2, 40] },
     "claude-fable-5-1": { "rates": [10, 12.5, 20, 0.25, 50] },
@@ -35,6 +35,8 @@
     "gpt-5.4": { "rates": [2.5, 2.5, 2.5, 0.25, 15], "long": { "over": 272000, "rates": [5, 5, 5, 0.5, 22.5] } },
     "gpt-5.4-mini": { "rates": [0.75, 0.75, 0.75, 0.075, 4.5] },
     "gpt-5.3-codex": { "rates": [1.75, 1.75, 1.75, 0.175, 14] },
+    "grok-4.7": { "rates": [2, 2, 2, 0.5, 6], "long": { "over": 200000, "rates": [4, 4, 4, 1, 12] } },
+    "grok-4.6": { "rates": [2, 2, 2, 0.5, 6], "long": { "over": 200000, "rates": [4, 4, 4, 1, 12] } },
     "gemini-4-carbon": { "rates": [4, 4, 4, 0.2, 20] },
     "gemini-4-neon": { "rates": [3, 3, 3, 0.15, 15] },
     "gemini-4-hydrogen": { "rates": [1.5, 1.5, 1.5, 0.075, 7.5] },

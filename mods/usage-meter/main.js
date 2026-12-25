@@ -12,6 +12,7 @@ const AGENTS = [
   { id: "claude", name: "Claude", icon: "icons/claude.svg" },
   { id: "codex", name: "Codex", icon: "icons/codex.svg" },
   { id: "agy", name: "Antigravity", icon: "icons/antigravity.svg" },
+  { id: "grok", name: "Grok", icon: "icons/grok.svg", tint: true }, // tokens and cost only, no limits
 ];
 const BAR = "usage-bar"; // id of the bottom block
 const STALE = 2 * 3600; // seconds; older data is dimmed
@@ -147,7 +148,7 @@ export default class UsageMeter extends View {
     for (const a of running()) {
       const p = a.program, known = AGENTS.find((k) => p?.icon === k.icon || p?.key === k.id);
       const id = known?.id ?? p?.key;
-      if (id && !open.has(id)) open.set(id, { id, name: known?.name ?? p.name, icon: known?.icon ?? p.icon, tint: !known && p.tint });
+      if (id && !open.has(id)) open.set(id, { id, name: known?.name ?? p.name, icon: known?.icon ?? p.icon, tint: known ? known.tint : p.tint });
     }
     const list = AGENTS.map((a) => ({ ...a, use: this.usage(L, a.id).find((u) => u.key === this.period) }))
       .filter((a) => a.use || open.has(a.id));
@@ -206,11 +207,12 @@ export default class UsageMeter extends View {
     const root = v_flex().id(MOD).size_full().min_h(0).overflow_y_scroll().bg(t.chrome).text_color(t.foreground).px(12).py(PAD)
       .on_size_change((size, cx) => { this.width = size.width / zoom(); cx.notify(); });
 
+    const logo = (a) => (a.tint ? svg(a.icon).text_color(t.foreground) : image(a.icon)).size(14).flex_none();
     if (this.width < 160) { // folded sidebar: icons and numbers only
       const num = (r) => div().font_semibold().text_color(tone(r.used)).child(`${Math.round(r.used)}`);
       return root.px(2).child(body.items_center()
         .children(agents.map((a) => v_flex().items_center().gap(2).when(a.stale, (e) => e.opacity(0.55))
-          .child(image(a.icon).size(14)).children(this.folded[a.id] ? [] : a.rows.map(num))))
+          .child(logo(a)).children(this.folded[a.id] ? [] : a.rows.map(num))))
         .children(sys.map(num)));
     }
 
@@ -237,7 +239,7 @@ export default class UsageMeter extends View {
           try { localStorage.setItem("folded", JSON.stringify(this.folded)); } catch { }
           cx.notify();
         })
-        .child(image(a.icon).size(14).flex_none())
+        .child(logo(a))
         .child(div().flex_1().font_semibold().child(a.name))
         .child(div().flex_none().text_color(t.dim).child(this.folded[a.id] ? [...a.rows.map((r) => `${Math.round(r.used)}%`), ...a.usage.slice(0, 1).map((u) => u.cost)].join(" · ") : "")))
       .children(this.folded[a.id] ? [] : [

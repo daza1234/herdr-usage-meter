@@ -3,6 +3,7 @@
 //   node tokens.mjs   reads what is new in the agents' own logs, writes ~/.usage-meter/tokens.json
 // Claude Code: ~/.claude/projects. Codex: ~/.codex/sessions and archived_sessions, .jsonl and .jsonl.zst.
 // Antigravity: ~/.gemini/antigravity*/conversations (SQLite, opened read-only).
+// Grok: ~/.grok/agent-host/daemon-logs.
 // Keeps only counts per day and model, plus short hashes of request ids: never prompts or replies.
 import fs from "node:fs";
 import os from "node:os";
@@ -100,6 +101,18 @@ function codex(line, file) {
     file.model ?? "unknown", [Math.max(0, u.input_tokens - cached - written), written, 0, cached, u.output_tokens]);
 }
 
+// Grok's own usage.json only covers the last calls of a turn. Its daemon log has every call, without
+// a time or an id: the time is when the log was last written, and the numbers identify the call.
+function grok(line, file, f, mtime) {
+  const at = line.indexOf("Setting token details for client token ring {");
+  if (at < 0) return;
+  let u;
+  try { u = JSON.parse(line.slice(line.indexOf("{", at))); } catch { return; }
+  const cached = u.cacheReadTokens ?? 0, written = u.cacheWriteTokens ?? 0;
+  add("grok", [path.basename(f), u.usedTokens, u.inputTokens, u.outputTokens, cached].join(), mtime,
+    u.modelName ?? "unknown", [Math.max(0, u.inputTokens - cached - written), written, 0, cached, u.outputTokens]);
+}
+
 function walk(root, test) {
   try {
     return fs.readdirSync(root, { recursive: true }).filter((f) => test.test(f)).map((f) => path.join(root, f));
@@ -132,7 +145,7 @@ async function logs(agent, files, parse) {
         parts = [chunk.subarray(end + 1)];
         used += block.length;
         // Only ASCII fields are needed, and latin1 decodes faster.
-        for (const line of block.toString("latin1").split("\n")) parse(line, file);
+        for (const line of block.toString("latin1").split("\n")) parse(line, file, f, st.mtimeMs);
       }
       // An unfinished last line is read again next time.
       state.files[key] = { ...file, at: packed ? 0 : file.at + used, size: st.size, mtime: st.mtimeMs };
@@ -257,5 +270,6 @@ const before = JSON.stringify(state);
 await logs("claude", walk(path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), "projects"), /\.jsonl$/), claude);
 const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
 await logs("codex", ["sessions", "archived_sessions"].flatMap((d) => walk(path.join(codexHome, d), /\.jsonl(\.zst)?$/)), codex);
+await logs("grok", walk(path.join(process.env.GROK_HOME || path.join(os.homedir(), ".grok"), "agent-host", "daemon-logs"), /\.log$/), grok);
 await agy();
 if (JSON.stringify(state) !== before) save(true); else write("tokens.json", report());

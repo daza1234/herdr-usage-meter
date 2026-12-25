@@ -14,7 +14,7 @@ const json = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 function sandbox(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "usage-meter-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const env = { ...process.env, HOME: dir, USERPROFILE: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: path.join(dir, ".codex"),
+  const env = { ...process.env, HOME: dir, USERPROFILE: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: path.join(dir, ".codex"), GROK_HOME: path.join(dir, ".grok"),
     HERDR_APP_HOME: path.join(dir, "herdr"), USAGE_METER_DIR: path.join(dir, "data"), USAGE_METER_RUN_MS: "3500" };
   const node = (args, input = "") => spawnSync(process.execPath, args, { env, input, encoding: "utf8" });
   return { dir, node, data: (n) => json(path.join(dir, "data", `${n}.json`)) };
@@ -162,4 +162,18 @@ test("Antigravity tokens come from its conversation databases", async (t) => {
   const u = s.data("tokens").agents.agy.today;
   assert.deepEqual([u.input, u.cached, u.output, Object.keys(u.models)], [1000, 5000, 200, ["gemini-4-neon"]]);
   near(u.cost, (1000 * 3 + 5000 * 0.15 + 200 * 15) / 1e6);
+});
+
+test("Grok tokens come from every call in its daemon log, counted once", (t) => {
+  const s = sandbox(t);
+  const call = (input, cached, output) => `debug @anysphere/agent: Setting token details for client token ring ${JSON.stringify({ modelName: "grok-4.7", usedTokens: input + output, inputTokens: input, outputTokens: output, cacheReadTokens: cached, cacheWriteTokens: 0 })}\n`;
+  const f = path.join(s.dir, ".grok/agent-host/daemon-logs/daemon-1-a.log");
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, "@anysphere/agent: Running step {}\n" + call(1000, 400, 50));
+  s.node([tokens]);
+  fs.appendFileSync(f, call(300000, 200000, 10));
+  s.node([tokens]); s.node([tokens]);
+  const u = s.data("tokens").agents.grok.today;
+  assert.deepEqual([u.input, u.cached, u.output, u.unpriced], [100600, 200400, 60, 0]);
+  near(u.cost, (600 * 2 + 400 * 0.5 + 50 * 6 + 100000 * 4 + 200000 * 1 + 10 * 12) / 1e6);
 });

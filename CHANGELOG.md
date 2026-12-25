@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.3.0 (2026-12-25): Token and API cost for Grok
+
+- The bottom bar and the total now include Grok's tokens and what they would cost at API prices
+- Prices for grok-4.7 and grok-4.6, with the long-context rate above 200K prompt tokens
+- Grok shows tokens and cost only, not its limits
+
 ## v1.2.0 (2026-12-23): Tokens and API cost for each agent
 
 - A bar at the bottom shows the tokens each agent used and what they would cost at API prices

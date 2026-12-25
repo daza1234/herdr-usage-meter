@@ -81,7 +81,7 @@ For the bottom bar, add this to the column that holds the terminals. Without it,
 | Antigravity CLI | `quota` passed to the status line | `agy.json` |
 | Codex | Latest limits in `~/.codex/sessions` | `codex.json` |
 | CPU and memory | Node's `os` module | `sys.json` |
-| Tokens | Claude Code's `projects`, Codex's `sessions` and `archived_sessions`, Antigravity's `conversations` | `tokens.json` |
+| Tokens | Claude Code's `projects`, Codex's `sessions` and `archived_sessions`, Antigravity's `conversations`, Grok's `agent-host/daemon-logs` | `tokens.json` |
 
 `main.js` draws the panel and starts `collect.mjs`, which does the reading.
 
@@ -95,6 +95,7 @@ The dollar amount is what the tokens would cost at standard API prices. **It is 
 - Long-context prices and Claude's fast mode are included. Codex's fast mode, web searches and other tool fees are not.
 - A `+` after the amount means it leaves out models without a public price, such as `codex-auto-review`. Hover the agent to see them.
 - Usage counts for the agent that made it, so a Claude model used in Antigravity is under Antigravity. The Codex and Antigravity desktop apps are included.
+- Grok has tokens and cost only, not its limits. Its log has no times, so calls made while the meter was off count on the day the log was last written.
 
 ## Troubleshooting
 
