@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.4.0 (2026-12-25): Automatic prices for new models
+
+- Models without a checked price now get one from the public models.dev list, downloaded once a day
+- Prices checked by hand always win, and a changed price only counts from that day on
+- Gemini 4 Argon now has a price, including its increase on December 1
+- Nothing about your usage is sent; USAGE_METER_OFFLINE=1 turns the download off
+
 ## v1.3.0 (2026-12-25): Token and API cost for Grok
 
 - The bottom bar and the total now include Grok's tokens and what they would cost at API prices

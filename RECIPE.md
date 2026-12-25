@@ -29,7 +29,7 @@ A sidebar block that shows how much of the Claude Code, Codex and Antigravity li
 - A block with id `usage-bar` and `props.part` `bar` in place of the empty `work-bottom` strip.
 - `mods/usage-meter/main.js`: both views. Uses `readTextFile`, `exec`, `theme`, `settings`, `props`, `agents`, `layout` and the `layout.resize` command.
 - `mods/usage-meter/collect.mjs`: run by Node. `claude` and `agy` are status line commands; `monitor` samples CPU and memory and reads Codex's session logs. All write JSON to `~/.usage-meter/`.
-- `mods/usage-meter/tokens.mjs`: started by `monitor` every minute. Reads the agents' logs from where it stopped and prices them with `prices.json`.
+- `mods/usage-meter/tokens.mjs`: started by `monitor` every minute. Reads the agents' logs from where it stopped and prices them with `prices.mjs`: `prices.json` first, then a daily copy of the models.dev list.
 - Icons come from Herdr's own `icons/` folder.
 
 ## Watch out

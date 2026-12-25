@@ -4,7 +4,7 @@
 //   node collect.mjs agy    [--then "<command>"]   statusLine of Antigravity -> agy.json
 //   node collect.mjs monitor                        CPU, memory -> sys.json; Codex logs -> codex.json;
 //                                                   starts tokens.mjs every minute -> tokens.json
-// Reads usage numbers only: no credentials, no network. Parts are based on Usage Glance
+// Reads usage numbers only: no credentials. The only request is prices.mjs's public price list. Parts are based on Usage Glance
 // (MIT, see THIRD-PARTY-NOTICES in the repository).
 import fs from "node:fs";
 import os from "node:os";

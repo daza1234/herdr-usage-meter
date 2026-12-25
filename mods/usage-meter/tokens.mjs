@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Counts the tokens each agent used and what they would cost at API prices (prices.json).
+// Counts the tokens each agent used and what they would cost at API prices (prices.mjs).
 //   node tokens.mjs   reads what is new in the agents' own logs, writes ~/.usage-meter/tokens.json
 // Claude Code: ~/.claude/projects. Codex: ~/.codex/sessions and archived_sessions, .jsonl and .jsonl.zst.
 // Antigravity: ~/.gemini/antigravity*/conversations (SQLite, opened read-only).
@@ -10,9 +10,9 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { createHash } from "node:crypto";
+import { openPrices } from "./prices.mjs";
 
 const DIR = process.env.USAGE_METER_DIR || path.join(os.homedir(), ".usage-meter");
-const PRICES = JSON.parse(fs.readFileSync(new URL("./prices.json", import.meta.url), "utf8")).models;
 const STATE = "tokens-state.json", VERSION = 1;
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -28,6 +28,8 @@ function write(name, data) {
   } catch (e) { try { fs.unlinkSync(tmp); } catch { } throw e; }
 }
 
+const { price, refresh } = openPrices(DIR, write);
+
 // files: how far each log was read. seen: request -> output tokens counted, by month.
 // days: agent -> day -> model -> [input, cache write, 1-hour cache write, cache read, output].
 let state;
@@ -39,15 +41,6 @@ if (state?.version !== VERSION) state = { version: VERSION, files: {}, seen: {},
 const first = new Date();
 const CUTOFF = dayOf(new Date(first.getFullYear(), first.getMonth() - 2, 1, 12).getTime()).slice(0, 7);
 for (const m of Object.keys(state.seen)) if (m < CUTOFF) delete state.seen[m];
-
-// Model names carry an effort or a variant: claude-opus-5-5-medium, gemini-3.8-flash-n.
-const VARIANT = /^(-(minimal|low|medium|high|xhigh|max|control|tiered|preview|latest|n|\d{8}))*$/;
-function price(model) {
-  const name = model.replace(/^.*\//, "");
-  const key = Object.keys(PRICES).filter((k) => name.startsWith(k) && VARIANT.test(name.slice(k.length)))
-    .sort((a, b) => b.length - a.length)[0];
-  return key ? PRICES[key] : null;
-}
 
 // t: [input, cache write, 1-hour cache write, cache read, output], none counted twice.
 function add(agent, id, ms, model, t, flags = "") {
@@ -273,3 +266,4 @@ await logs("codex", ["sessions", "archived_sessions"].flatMap((d) => walk(path.j
 await logs("grok", walk(path.join(process.env.GROK_HOME || path.join(os.homedir(), ".grok"), "agent-host", "daemon-logs"), /\.log$/), grok);
 await agy();
 if (JSON.stringify(state) !== before) save(true); else write("tokens.json", report());
+if (await refresh(daysAgo(0))) write("tokens.json", report());

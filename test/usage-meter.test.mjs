@@ -6,6 +6,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { merge, openPrices, rates } from "../mods/usage-meter/prices.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const collect = path.join(root, "mods/usage-meter/collect.mjs");
@@ -15,7 +16,7 @@ function sandbox(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "usage-meter-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const env = { ...process.env, HOME: dir, USERPROFILE: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: path.join(dir, ".codex"), GROK_HOME: path.join(dir, ".grok"),
-    HERDR_APP_HOME: path.join(dir, "herdr"), USAGE_METER_DIR: path.join(dir, "data"), USAGE_METER_RUN_MS: "3500" };
+    HERDR_APP_HOME: path.join(dir, "herdr"), USAGE_METER_DIR: path.join(dir, "data"), USAGE_METER_RUN_MS: "3500", USAGE_METER_OFFLINE: "1" };
   const node = (args, input = "") => spawnSync(process.execPath, args, { env, input, encoding: "utf8" });
   return { dir, node, data: (n) => json(path.join(dir, "data", `${n}.json`)) };
 }
@@ -176,4 +177,36 @@ test("Grok tokens come from every call in its daemon log, counted once", (t) => 
   const u = s.data("tokens").agents.grok.today;
   assert.deepEqual([u.input, u.cached, u.output, u.unpriced], [100600, 200400, 60, 0]);
   near(u.cost, (600 * 2 + 400 * 0.5 + 50 * 6 + 100000 * 4 + 200000 * 1 + 10 * 12) / 1e6);
+});
+
+test("the public price list fills in missing models and never replaces a checked price", async (t) => {
+  assert.deepEqual(rates({ input: 2, output: 10, cache_read: 0.2, cache_write: 2.5 }), [2, 2.5, 4, 0.2, 10]);
+  assert.deepEqual(rates({ input: 1, output: 3 }), [1, 1, 1, 1, 3]);
+  for (const c of [undefined, { input: 0, output: 0 }, { input: "1", output: 2 }, { input: -1, output: 2 }]) assert.equal(rates(c), null);
+
+  const list = (input) => ({ openai: { models: { "new-model": { cost: { input, output: 10, tiers: [{ input: 8, output: 20, tier: { type: "context", size: 1000 } }] } }, "gpt-6-luna": { cost: { input: 99, output: 99 } } } } });
+  let m = merge({}, list(2), "2026-01-01");
+  assert.deepEqual(m, { "new-model": { rates: [2, 2, 2, 2, 10], long: { over: 1000, rates: [8, 8, 8, 8, 20] } } });
+  assert.deepEqual(merge(m, list(2), "2026-01-02"), m);
+  m = merge(m, list(3), "2026-01-03");
+  assert.deepEqual([m["new-model"].rates[0], m["new-model"].from], [2, { "2026-01-03": [3, 3, 3, 3, 10] }]);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "usage-meter-"));
+  const real = globalThis.fetch, off = process.env.USAGE_METER_OFFLINE;
+  t.after(() => { globalThis.fetch = real; if (off !== undefined) process.env.USAGE_METER_OFFLINE = off; fs.rmSync(dir, { recursive: true, force: true }); });
+  delete process.env.USAGE_METER_OFFLINE;
+  const write = (n, d) => fs.writeFileSync(path.join(dir, n), JSON.stringify(d));
+  let calls = 0, answer = () => new Response(JSON.stringify(list(2)), { headers: { etag: "x" } });
+  globalThis.fetch = async () => { calls++; return answer(); };
+  const p = openPrices(dir, write), day = 86400e3, start = Date.now();
+  assert.equal(p.price("new-model-high"), null);
+  assert.equal(await p.refresh("2026-01-01", start), true);
+  assert.equal(p.price("new-model-high").rates[0], 2);
+  assert.equal(p.price("gpt-6-luna").rates[0], 0.1);
+  assert.equal(await p.refresh("2026-01-01", start + 60000), false);
+  answer = () => { throw new Error("offline"); };
+  assert.equal(await p.refresh("2026-01-02", start + day), false);
+  await p.refresh("2026-01-02", start + day + 60000);
+  assert.equal(calls, 2); // once a day, and an hour between failed tries
+  assert.equal(openPrices(dir, write).price("new-model").rates[0], 2);
 });

@@ -12,7 +12,7 @@ See how much of your coding agents' limits is left without leaving [Herdr](https
 - **Color by level:** green, yellow from 70%, red from 90%. Data older than two hours is dimmed.
 - **Foldable:** click an agent's name to fold it to one line. A narrow sidebar shows icons and numbers.
 - **In English**, with Indonesian as an option.
-- **Local only:** no network requests and no access to credentials.
+- **Your usage stays here:** nothing about it is sent anywhere, and credentials are never read. The only request is a daily download of a public price list, which you can turn off.
 
 ## Requirements
 
@@ -91,7 +91,8 @@ For the bottom bar, add this to the column that holds the terminals. Without it,
 
 The dollar amount is what the tokens would cost at standard API prices. **It is not your bill**: subscriptions charge a fixed price. Most tokens are usually cached input, which is much cheaper than new input, so a large token count can have a modest cost.
 
-- Prices are in `mods/usage-meter/prices.json`, last checked on 2026-12-23. Edit your installed copy to correct or add a model; running the installer again replaces it.
+- Prices checked by hand are in `mods/usage-meter/prices.json` and always win. Edit your installed copy to correct or add a model; running the installer again replaces it.
+- Models missing there are priced from [models.dev](https://models.dev), downloaded once a day to `~/.usage-meter/prices-auto.json`. New models get a cost by themselves, including for days already counted. When a price in that list changes, earlier days keep the old one. Set the environment variable `USAGE_METER_OFFLINE=1` to turn the download off.
 - Long-context prices and Claude's fast mode are included. Codex's fast mode, web searches and other tool fees are not.
 - A `+` after the amount means it leaves out models without a public price, such as `codex-auto-review`. Hover the agent to see them.
 - Usage counts for the agent that made it, so a Claude model used in Antigravity is under Antigravity. The Codex and Antigravity desktop apps are included.
