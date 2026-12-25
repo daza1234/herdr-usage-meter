@@ -4,6 +4,12 @@ See how much of your coding agents' limits is left without leaving [Herdr](https
 
 ![Usage Meter in the Herdr sidebar](preview.png)
 
+Tokens and cost sit in a bar at the bottom of the window, for Grok, Pi, Kilo and Command Code too:
+
+![Tokens and cost per agent in the bottom bar](preview-bar.png)
+
+The pictures show example data.
+
 ## Features
 
 - **5-hour and weekly limits** for each agent, with the time left until they reset. Hover a row for the exact time.

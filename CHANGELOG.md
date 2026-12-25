@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.5.2 (2026-12-25): New preview pictures
+
+- The README shows the current sidebar panel
+- A second picture shows the bottom bar with tokens and cost per agent
+- Both pictures use example data; the mod itself has not changed
+
 ## v1.5.1 (2026-12-25): Limits that drop early no longer stick at the old number
 
 - A limit that goes down before its reset time now shows the new number instead of the old, higher one
