@@ -15,7 +15,7 @@ const json = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 function sandbox(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "usage-meter-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const env = { ...process.env, HOME: dir, USERPROFILE: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: path.join(dir, ".codex"), GROK_HOME: path.join(dir, ".grok"),
+  const env = { ...process.env, HOME: dir, USERPROFILE: dir, CLAUDE_CONFIG_DIR: "", CODEX_HOME: path.join(dir, ".codex"), GROK_HOME: path.join(dir, ".grok"), XDG_DATA_HOME: "", PI_CODING_AGENT_DIR: "",
     HERDR_APP_HOME: path.join(dir, "herdr"), USAGE_METER_DIR: path.join(dir, "data"), USAGE_METER_RUN_MS: "3500", USAGE_METER_OFFLINE: "1" };
   const node = (args, input = "") => spawnSync(process.execPath, args, { env, input, encoding: "utf8" });
   return { dir, node, data: (n) => json(path.join(dir, "data", `${n}.json`)) };
@@ -209,4 +209,38 @@ test("the public price list fills in missing models and never replaces a checked
   await p.refresh("2026-01-02", start + day + 60000);
   assert.equal(calls, 2); // once a day, and an hour between failed tries
   assert.equal(openPrices(dir, write).price("new-model").rates[0], 2);
+});
+
+test("Pi and Command Code tokens come from their session files, forks counted once", (t) => {
+  const s = sandbox(t), timestamp = new Date().toISOString();
+  const pi = { type: "message", id: "a1", timestamp, message: { role: "assistant", model: "gpt-6.2-sol", usage: { input: 600, output: 50, cacheRead: 400, cacheWrite: 0, totalTokens: 1050 } } };
+  put(s, ".pi/agent/sessions/p/one.jsonl", [{ type: "session" }, pi]);
+  put(s, ".pi/agent/sessions/p/fork.jsonl", [{ type: "session" }, pi]);
+  const cc = { type: "message", id: "b1", timestamp, model: "anthropic/claude-sonnet-5-6", message: { role: "assistant" }, usage: { inputTokens: 1000, outputTokens: 50, cacheReadTokens: 300, cacheWriteTokens: 200, cacheWriteTokens1h: 50 } };
+  put(s, ".commandcode/projects/p/one.jsonl", [{ type: "session" }, cc]);
+  put(s, ".commandcode/projects/p/one.checkpoints.jsonl", [{ ...cc, id: "b2" }]);
+  s.node([tokens]);
+  const a = s.data("tokens").agents, nums = (u) => [u.input, u.cached, u.output];
+  assert.deepEqual(nums(a.pi.today), [600, 400, 50]);
+  near(a.pi.today.cost, (600 * 2 + 400 * 0.1 + 50 * 10) / 1e6);
+  assert.deepEqual(nums(a["command-code"].today), [700, 300, 50]);
+  near(a["command-code"].today.cost, (500 * 2 + 150 * 2.5 + 50 * 4 + 300 * 0.1 + 50 * 10) / 1e6);
+});
+
+test("Kilo tokens come from its database once a reply is finished", async (t) => {
+  let sqlite;
+  try { sqlite = await import("node:sqlite"); } catch { return t.skip("needs node:sqlite"); }
+  const s = sandbox(t), f = path.join(s.dir, ".local/share/kilo/kilo.db"), now = Date.now();
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const db = new sqlite.DatabaseSync(f);
+  db.exec("CREATE TABLE message (id text, time_updated integer, data text)");
+  const reply = (created, completed, input) => JSON.stringify({ role: "assistant", modelID: "gpt-6.2-sol", time: { created, completed }, tokens: { input, output: 40, reasoning: 10, cache: { read: 400, write: 0 } } });
+  const put = db.prepare("INSERT INTO message VALUES (?, ?, ?)");
+  put.run("m1", now, reply(now - 9, now - 1, 600)); put.run("fork", now, reply(now - 9, now - 1, 600)); put.run("m2", now, reply(now, undefined, 0));
+  s.node([tokens]);
+  assert.deepEqual([600, 400, 50], ((u) => [u.input, u.cached, u.output])(s.data("tokens").agents.kilo.today));
+  db.prepare("UPDATE message SET time_updated = ?, data = ? WHERE id = 'm2'").run(now + 5, reply(now, now + 5, 100));
+  db.close();
+  s.node([tokens]);
+  assert.deepEqual([700, 800, 100], ((u) => [u.input, u.cached, u.output])(s.data("tokens").agents.kilo.all));
 });

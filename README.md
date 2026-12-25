@@ -18,8 +18,8 @@ See how much of your coding agents' limits is left without leaving [Herdr](https
 
 - The Herdr desktop app
 - [Node.js](https://nodejs.org) 20 or later, available as `node`
-- For all token counts, Node.js 22.15 or later: Codex compresses older logs and Antigravity uses SQLite, which earlier versions cannot read
-- At least one of Claude Code, Codex or Antigravity CLI
+- For all token counts, Node.js 22.15 or later: Codex compresses older logs, and Antigravity and Kilo use SQLite, which earlier versions cannot read
+- At least one of Claude Code, Codex or Antigravity CLI for limits. Tokens and cost also work for Grok, Pi, Kilo and Command Code
 
 Developed and tested on Windows 11. The code has no Windows-only parts, but macOS and Linux are untested.
 
@@ -81,7 +81,7 @@ For the bottom bar, add this to the column that holds the terminals. Without it,
 | Antigravity CLI | `quota` passed to the status line | `agy.json` |
 | Codex | Latest limits in `~/.codex/sessions` | `codex.json` |
 | CPU and memory | Node's `os` module | `sys.json` |
-| Tokens | Claude Code's `projects`, Codex's `sessions` and `archived_sessions`, Antigravity's `conversations`, Grok's `agent-host/daemon-logs` | `tokens.json` |
+| Tokens | Claude Code's `projects`, Codex's `sessions` and `archived_sessions`, Antigravity's `conversations`, Grok's `agent-host/daemon-logs`, Pi's `sessions`, Kilo's `kilo.db`, Command Code's `projects` | `tokens.json` |
 
 `main.js` draws the panel and starts `collect.mjs`, which does the reading.
 
@@ -96,7 +96,9 @@ The dollar amount is what the tokens would cost at standard API prices. **It is 
 - Long-context prices and Claude's fast mode are included. Codex's fast mode, web searches and other tool fees are not.
 - A `+` after the amount means it leaves out models without a public price, such as `codex-auto-review`. Hover the agent to see them.
 - Usage counts for the agent that made it, so a Claude model used in Antigravity is under Antigravity. The Codex and Antigravity desktop apps are included.
-- Grok has tokens and cost only, not its limits. Its log has no times, so calls made while the meter was off count on the day the log was last written.
+- Grok, Pi, Kilo and Command Code have tokens and cost only, not their limits. The Command Code reader follows its source code and has not been tried on real sessions yet.
+- An agent not used for 30 days leaves the bar until you use it again.
+- Grok's log has no times, so calls made while the meter was off count on the day the log was last written.
 
 ## Troubleshooting
 

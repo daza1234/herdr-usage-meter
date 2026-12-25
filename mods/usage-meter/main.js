@@ -12,7 +12,10 @@ const AGENTS = [
   { id: "claude", name: "Claude", icon: "icons/claude.svg" },
   { id: "codex", name: "Codex", icon: "icons/codex.svg" },
   { id: "agy", name: "Antigravity", icon: "icons/antigravity.svg" },
-  { id: "grok", name: "Grok", icon: "icons/grok.svg", tint: true }, // tokens and cost only, no limits
+  { id: "grok", name: "Grok", icon: "icons/grok.svg", tint: true }, // from here on tokens and cost only, no limits
+  { id: "pi", name: "Pi", icon: "icons/pi.svg", tint: true },
+  { id: "kilo", name: "Kilo", icon: "icons/agent.svg", tint: true, shared: true }, // Herdr has no Kilo icon
+  { id: "command-code", name: "Command Code", icon: "icons/command-code.svg", tint: true },
 ];
 const BAR = "usage-bar"; // id of the bottom block
 const STALE = 2 * 3600; // seconds; older data is dimmed
@@ -131,7 +134,7 @@ export default class UsageMeter extends View {
 
   usage(L, id) {
     const a = this.data.tokens?.agents?.[id];
-    if (!a) return [];
+    if (!a || !tokensOf(a.month)) return []; // not used for 30 days
     return [["today", L.today], ["month", L.month]].map(([key, name]) => {
       const u = a[key], all = a.all;
       const models = Object.entries(u.models).sort((x, y) => (y[1].cost ?? 0) - (x[1].cost ?? 0) || y[1].tokens - x[1].tokens).slice(0, 6)
@@ -146,7 +149,7 @@ export default class UsageMeter extends View {
   renderBar(t, L) {
     const open = new Map();
     for (const a of running()) {
-      const p = a.program, known = AGENTS.find((k) => p?.icon === k.icon || p?.key === k.id);
+      const p = a.program, known = AGENTS.find((k) => (!k.shared && p?.icon === k.icon) || p?.key === k.id || p?.name === k.name);
       const id = known?.id ?? p?.key;
       if (id && !open.has(id)) open.set(id, { id, name: known?.name ?? p.name, icon: known?.icon ?? p.icon, tint: known ? known.tint : p.tint });
     }

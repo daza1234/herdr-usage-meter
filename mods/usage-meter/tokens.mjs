@@ -3,7 +3,8 @@
 //   node tokens.mjs   reads what is new in the agents' own logs, writes ~/.usage-meter/tokens.json
 // Claude Code: ~/.claude/projects. Codex: ~/.codex/sessions and archived_sessions, .jsonl and .jsonl.zst.
 // Antigravity: ~/.gemini/antigravity*/conversations (SQLite, opened read-only).
-// Grok: ~/.grok/agent-host/daemon-logs.
+// Grok: ~/.grok/agent-host/daemon-logs. Pi: ~/.pi/agent/sessions. Command Code: ~/.commandcode/projects.
+// Kilo: ~/.local/share/kilo/kilo.db (SQLite, opened read-only).
 // Keeps only counts per day and model, plus short hashes of request ids: never prompts or replies.
 import fs from "node:fs";
 import os from "node:os";
@@ -106,6 +107,30 @@ function grok(line, file, f, mtime) {
     u.modelName ?? "unknown", [Math.max(0, u.inputTokens - cached - written), written, 0, cached, u.outputTokens]);
 }
 
+// Forked sessions repeat entries with their id and time.
+function pi(line) {
+  if (!line.includes('"usage"')) return;
+  let j;
+  try { j = JSON.parse(line); } catch { return; }
+  const u = j.message?.usage;
+  if (j.type !== "message" || j.message.role !== "assistant" || !u) return;
+  const written = u.cacheWrite ?? 0, hour = Math.min(written, u.cacheWrite1h ?? 0);
+  add("pi", `${j.id}:${j.timestamp}`, Date.parse(j.timestamp), j.message.model ?? "unknown",
+    [u.input ?? 0, written - hour, hour, u.cacheRead ?? 0, u.output ?? 0]);
+}
+
+// Here the input count includes what was cached.
+function commandCode(line) {
+  if (!line.includes('"usage"')) return;
+  let j;
+  try { j = JSON.parse(line); } catch { return; }
+  const u = j.usage;
+  if (j.type !== "message" || j.message?.role !== "assistant" || !u) return;
+  const cached = u.cacheReadTokens ?? 0, written = u.cacheWriteTokens ?? 0, hour = Math.min(written, u.cacheWriteTokens1h ?? 0);
+  add("command-code", `${j.id}:${j.timestamp}`, Date.parse(j.timestamp), j.model ?? "unknown",
+    [Math.max(0, (u.inputTokens ?? 0) - cached - written), written - hour, hour, cached, u.outputTokens ?? 0]);
+}
+
 function walk(root, test) {
   try {
     return fs.readdirSync(root, { recursive: true }).filter((f) => test.test(f)).map((f) => path.join(root, f));
@@ -182,16 +207,47 @@ function agyModel(id, shown) {
   return id || name || "unknown";
 }
 
+// null when this Node has no SQLite (before 22.13).
+async function sqlite() {
+  process.removeAllListeners("warning"); // node:sqlite is marked experimental in some versions
+  try { return (await import("node:sqlite")).DatabaseSync; } catch { return null; }
+}
+const stamp = (f) => [f, `${f}-wal`].map((p) => { try { const s = fs.statSync(p); return `${s.size}:${s.mtimeMs}`; } catch { return ""; } }).join();
+
+async function kilo() {
+  const f = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share"), "kilo", "kilo.db");
+  const mark = stamp(f), key = `kilo:${f}`, old = state.files[key];
+  if (!fs.existsSync(f) || old?.mark === mark) return;
+  const Database = await sqlite();
+  if (!Database) return;
+  let db;
+  try {
+    db = new Database(f, { readOnly: true });
+    let at = old?.at ?? 0;
+    for (const { time_updated, data } of db.prepare("SELECT time_updated, data FROM message WHERE time_updated >= ? ORDER BY time_updated").iterate(at)) {
+      at = time_updated;
+      let j;
+      try { j = JSON.parse(data); } catch { continue; }
+      const u = j.tokens;
+      // A message without an end is still being written. It comes back with a later time.
+      if (j.role !== "assistant" || !u || !j.time?.completed) continue;
+      // Forks copy messages under new ids, so the times identify a reply. Reasoning is counted apart from output.
+      add("kilo", `${j.time.created}:${j.time.completed}`, j.time.created, j.modelID ?? "unknown",
+        [u.input ?? 0, u.cache?.write ?? 0, 0, u.cache?.read ?? 0, (u.output ?? 0) + (u.reasoning ?? 0)]);
+    }
+    state.files[key] = { at, mark };
+  } catch { /* busy or a new format: try again on the next run */ } finally { try { db?.close(); } catch { } }
+  save();
+}
+
 async function agy() {
   const files = ["antigravity-cli", "antigravity"]
     .flatMap((a) => walk(path.join(os.homedir(), ".gemini", a, "conversations"), /\.db$/));
   if (!files.length) return;
-  let Database;
-  process.removeAllListeners("warning"); // node:sqlite is marked experimental in some versions
-  try { Database = (await import("node:sqlite")).DatabaseSync; } catch { return; } // needs Node 22.13 or later
+  const Database = await sqlite();
+  if (!Database) return;
   for (const f of files) {
-    const mark = [f, `${f}-wal`].map((p) => { try { const s = fs.statSync(p); return `${s.size}:${s.mtimeMs}`; } catch { return ""; } }).join();
-    const key = `agy:${f}`, old = state.files[key];
+    const mark = stamp(f), key = `agy:${f}`, old = state.files[key];
     if (old?.mark === mark) continue;
     let db;
     try {
@@ -264,6 +320,9 @@ await logs("claude", walk(path.join(process.env.CLAUDE_CONFIG_DIR || path.join(o
 const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
 await logs("codex", ["sessions", "archived_sessions"].flatMap((d) => walk(path.join(codexHome, d), /\.jsonl(\.zst)?$/)), codex);
 await logs("grok", walk(path.join(process.env.GROK_HOME || path.join(os.homedir(), ".grok"), "agent-host", "daemon-logs"), /\.log$/), grok);
+await logs("pi", walk(path.join(process.env.PI_CODING_AGENT_DIR || path.join(os.homedir(), ".pi", "agent"), "sessions"), /\.jsonl$/), pi);
+await logs("command-code", walk(path.join(os.homedir(), ".commandcode", "projects"), /^(?!.*\.(checkpoints|prompts)\.).*\.jsonl$/), commandCode);
+await kilo();
 await agy();
 if (JSON.stringify(state) !== before) save(true); else write("tokens.json", report());
 if (await refresh(daysAgo(0))) write("tokens.json", report());

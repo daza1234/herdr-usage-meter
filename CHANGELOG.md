@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.5.0 (2026-12-25): Tokens and cost for Pi, Kilo and Command Code
+
+- Pi, Kilo and Command Code join the bar with tokens and cost
+- Kilo's database is opened read-only, and forked sessions count once
+- Command Code support follows its source code and has not been tried on real sessions yet
+- Agents not used for 30 days leave the bar until you use them again
+
 ## v1.4.0 (2026-12-25): Automatic prices for new models
 
 - Models without a checked price now get one from the public models.dev list, downloaded once a day
