@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.5.1 (2026-12-25): Limits that drop early no longer stick at the old number
+
+- A limit that goes down before its reset time now shows the new number instead of the old, higher one
+- Idle sessions that keep repeating old numbers are ignored
+- A new session's first report still keeps the higher number until that session reports a change
+
 ## v1.5.0 (2026-12-25): Tokens and cost for Pi, Kilo and Command Code
 
 - Pi, Kilo and Command Code join the bar with tokens and cost

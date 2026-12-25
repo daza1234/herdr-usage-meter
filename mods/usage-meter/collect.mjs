@@ -36,23 +36,45 @@ function seconds(v) {
   return Math.floor(v > 1e12 ? v / 1000 : v);
 }
 
-// Several sessions take turns writing, and an idle one keeps sending old numbers. The window
-// with the later reset wins; within the same window, the higher usage wins.
+// Several sessions take turns writing, and an idle one keeps sending old numbers. Numbers that
+// changed since the same session last reported are fresh and always win, also when lower (limits
+// can drop before the reset time). Repeated numbers are ignored. For a session seen for the first
+// time, the later reset wins, then the higher usage.
 function newer(old, cur) {
   if (!old || old.reset == null || cur.reset == null) return cur;
   if (Math.abs(cur.reset - old.reset) > 60) return cur.reset > old.reset ? cur : old;
   return cur.used >= old.used ? cur : old;
 }
 
-function record(name, entries) {
+// Compares with this session's last report: "fresh", "same" or "new" (no earlier report). One file per session, so that sessions
+// writing at the same moment do not lose each other's entry.
+function compare(session, entries) {
+  if (typeof session !== "string" || !/^[\w-]{1,100}$/.test(session)) return "new";
+  const name = `session-${mode}-${session}.json`, cur = JSON.stringify(entries), old = read(name);
+  if (old?.last === cur) return "same";
+  write(name, { last: cur });
+  if (old) return "fresh";
+  try { // a new session: clear out those without a change for 14 days
+    for (const n of fs.readdirSync(DIR)) {
+      const p = path.join(DIR, n);
+      if (/^session-.*\.json$/.test(n) && Date.now() - fs.statSync(p).mtimeMs > 14 * 864e5) fs.unlinkSync(p);
+    }
+  } catch { }
+  return "new";
+}
+
+function record(name, entries, session) {
+  entries = entries.filter(([, used]) => typeof used === "number" && used >= 0 && used <= 100);
+  if (!entries.length) return;
+  const state = compare(session, entries);
   const windows = { ...(read(name)?.windows ?? {}) };
-  let any = false;
+  if (state === "same" && entries.every(([key]) => windows[key])) return;
   for (const [key, used, reset] of entries) {
-    if (typeof used !== "number" || !(used >= 0 && used <= 100)) continue;
-    windows[key] = newer(windows[key], { used: Math.round(used * 10) / 10, reset: seconds(reset) });
-    any = true;
+    if (state === "same" && windows[key]) continue;
+    const cur = { used: Math.round(used * 10) / 10, reset: seconds(reset) };
+    windows[key] = state === "fresh" ? cur : newer(windows[key], cur);
   }
-  if (any) write(name, { at: now(), windows });
+  write(name, { at: now(), windows });
 }
 
 function statusLine() {
@@ -60,10 +82,10 @@ function statusLine() {
   try {
     const j = JSON.parse(input.toString("utf8"));
     if (mode === "claude") {
-      record("claude.json", Object.entries(j.rate_limits ?? {}).map(([k, w]) => [k, w?.used_percentage, w?.resets_at]));
+      record("claude.json", Object.entries(j.rate_limits ?? {}).map(([k, w]) => [k, w?.used_percentage, w?.resets_at]), j.session_id);
     } else {
       record("agy.json", Object.entries(j.quota ?? {}).map(([k, q]) =>
-        [k, typeof q?.remaining_fraction === "number" ? (1 - q.remaining_fraction) * 100 : null, q?.reset_time]));
+        [k, typeof q?.remaining_fraction === "number" ? (1 - q.remaining_fraction) * 100 : null, q?.reset_time]), j.session_id);
     }
   } catch { /* never disturb the agent session */ }
   const next = rest[0] === "--then" ? rest[1] : null;

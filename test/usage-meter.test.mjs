@@ -31,6 +31,24 @@ test("an idle session cannot lower the usage of the same window", (t) => {
   assert.equal(s.data("claude").windows.five_hour.used, 3);
 });
 
+test("a limit that drops before its reset time is shown, and idle sessions cannot bring the old number back", (t) => {
+  const s = sandbox(t);
+  const send = (session_id, five, seven) => {
+    s.node([collect, "claude"], JSON.stringify({ session_id, rate_limits: {
+      five_hour: { used_percentage: five, resets_at: 2000000000 }, seven_day: { used_percentage: seven, resets_at: 2000400000 } } }));
+    const w = s.data("claude").windows;
+    return [w.five_hour.used, w.seven_day.used];
+  };
+  assert.deepEqual(send("idle", 5, 83), [5, 83]);
+  assert.deepEqual(send("active", 5, 6), [5, 83]); // first report: not yet known to be fresh
+  assert.deepEqual(send("active", 6, 6), [6, 6]);
+  assert.deepEqual(send("idle", 5, 83), [6, 6]);
+  assert.deepEqual(send("active", 7, 7), [7, 7]);
+  assert.deepEqual(send("idle", 8, 7), [8, 7]);
+  fs.rmSync(path.join(s.dir, "data", "claude.json"));
+  assert.deepEqual(send("active", 7, 7), [7, 7]);
+});
+
 test("bad input is ignored and the previous status line still runs", (t) => {
   const s = sandbox(t);
   const r = s.node([collect, "claude", "--then", "echo kept"], "not json");

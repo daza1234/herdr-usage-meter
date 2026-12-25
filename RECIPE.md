@@ -37,7 +37,7 @@ A sidebar block that shows how much of the Claude Code, Codex and Antigravity li
 - Shipped layouts are replaced on every start, so the block must go in a copy.
 - `exec` stops after 10 minutes. The monitor exits after 9 and the mod starts it again.
 - Use a heartbeat, not a lock file, to keep one monitor: a lock left by a crash can block it for good.
-- Idle sessions keep sending old numbers. Keep the later reset, then the higher usage.
+- Idle sessions keep sending old numbers. Ignore a session's repeated report and trust a changed one, even when lower: limits can drop before the reset time. For a session's first report, keep the later reset, then the higher usage.
 - Count each request once: Claude Code logs a reply several times and copies it into resumed sessions, and Codex forks repeat their parent's events under new times.
 - Codex compresses older logs to `.jsonl.zst`. Skipping them misses most of the history.
 - `on_size_change` reports window pixels; divide by the zoom before `layout.resize`.
